@@ -220,7 +220,7 @@ export default function App() {
               data={resume}
               onDownloadPdf={handleDownloadPdf}
               isDownloading={isDownloading}
-              defaultMode="sheet"
+              defaultMode="pdf"
             />
           </div>
         ) : null}

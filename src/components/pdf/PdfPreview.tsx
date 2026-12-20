@@ -6,11 +6,14 @@ import {
   FileEdit,
   FileText,
   Loader2,
+  Minimize2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ResumeData } from '../../domain';
 import { FileService, PdfExportService } from '../../services';
+import { useResumeStore } from '../../store/useResumeStore';
 import { AddSectionCard } from '../editor/AddSectionCard';
+import { PdfCanvasPreview } from './PdfCanvasPreview';
 import { ResumeSheetPreview } from './ResumeSheetPreview';
 
 interface PdfPreviewProps {
@@ -26,9 +29,13 @@ export function PdfPreview({
   isDownloading,
   defaultMode = 'sheet',
 }: PdfPreviewProps) {
+  const updateSettings = useResumeStore((s) => s.updateSettings);
+
   const [mode, setMode] = useState<'pdf' | 'sheet'>(defaultMode);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfSize, setPdfSize] = useState<number | null>(null);
+  const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,12 +53,17 @@ export function PdfPreview({
         const blob = await PdfExportService.generateBlob(data);
         if (cancelled || requestId !== requestIdRef.current) return;
 
+        const pages = await PdfExportService.countPages(blob);
+        if (cancelled || requestId !== requestIdRef.current) return;
+
         const nextUrl = URL.createObjectURL(blob);
         const prevUrl = activeUrlRef.current;
         activeUrlRef.current = nextUrl;
 
+        setPdfBlob(blob);
         setPdfUrl(nextUrl);
         setPdfSize(blob.size);
+        setPdfPageCount(pages);
         setIsGenerating(false);
 
         if (prevUrl) {
@@ -79,6 +91,19 @@ export function PdfPreview({
       }
     };
   }, []);
+
+  const handleFitOnePage = () => {
+    if (data.settings.fontSize === 'lg') {
+      updateSettings({ fontSize: 'md' });
+    } else if (data.settings.fontSize === 'md') {
+      updateSettings({ fontSize: 'sm' });
+    }
+  };
+
+  const canCompact =
+    pdfPageCount !== null && pdfPageCount > 1 && data.settings.fontSize !== 'sm';
+  const pageLabel =
+    pdfPageCount === null ? '' : `${pdfPageCount} ${pdfPageCount === 1 ? 'page' : 'pages'}`;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-200/70">
@@ -112,11 +137,16 @@ export function PdfPreview({
               }`}
             >
               <FileText className="h-3.5 w-3.5" />
-              PDF
+              <span>PDF</span>
+              {pdfPageCount !== null && pdfPageCount > 1 ? (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-800">
+                  {pdfPageCount}p
+                </span>
+              ) : null}
             </button>
           </div>
 
-          {/* Live PDF status */}
+          {/* Live PDF status & exact page count */}
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
             {isGenerating ? (
               <>
@@ -128,20 +158,45 @@ export function PdfPreview({
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
                 <span className="truncate text-rose-600">Preview error</span>
               </>
-            ) : pdfSize !== null ? (
+            ) : pdfSize !== null && pdfPageCount !== null ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                <span className="hidden truncate sm:inline">
-                  ATS PDF ready · {FileService.formatBytes(pdfSize)}
+                {pdfPageCount > 1 ? (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                )}
+                <span
+                  className={`hidden truncate font-medium sm:inline ${
+                    pdfPageCount > 1 ? 'text-amber-700' : 'text-slate-600'
+                  }`}
+                >
+                  {pageLabel} · {FileService.formatBytes(pdfSize)}
                 </span>
-                <span className="truncate sm:hidden">{FileService.formatBytes(pdfSize)}</span>
+                <span
+                  className={`truncate font-medium sm:hidden ${
+                    pdfPageCount > 1 ? 'text-amber-700' : 'text-slate-600'
+                  }`}
+                >
+                  {pdfPageCount}p
+                </span>
               </>
             ) : null}
           </div>
         </div>
 
-        {/* Open / Download controls */}
+        {/* Fit / Open / Download controls */}
         <div className="flex shrink-0 items-center gap-1.5">
+          {canCompact ? (
+            <button
+              type="button"
+              onClick={handleFitOnePage}
+              className="hidden h-8 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 sm:inline-flex"
+              title="Reduce text density to fit cleanly on 1 page"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              Fit 1 Page
+            </button>
+          ) : null}
           {pdfUrl ? (
             <a
               href={pdfUrl}
@@ -189,45 +244,35 @@ export function PdfPreview({
             </div>
           </div>
         ) : mode === 'pdf' ? (
-          <div className="flex h-full min-h-[520px] w-full flex-col p-3 sm:p-5">
-            {pdfUrl ? (
-              <div className="relative flex-1 overflow-hidden rounded-xl bg-slate-700 shadow-lg ring-1 ring-slate-900/10">
-                <iframe
-                  title="Live ATS PDF preview"
-                  src={`${pdfUrl}#toolbar=1&navpanes=0&view=FitH`}
-                  className="h-full w-full border-0 bg-white"
-                />
-                {isGenerating ? (
-                  <div className="pointer-events-none absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-slate-900/85 px-3 py-1.5 text-[11px] font-medium text-white shadow-md backdrop-blur-xs">
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    Updating...
-                  </div>
-                ) : null}
-              </div>
+          <div className="px-3 py-4 pb-12 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+            <div className="mx-auto mb-3 flex max-w-[760px] flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <FileText className="h-3.5 w-3.5 text-indigo-600" />
+                Exact exported PDF preview{pageLabel ? ` · ${pageLabel}` : ''} — what you see is what you download
+              </span>
+              {canCompact ? (
+                <button
+                  type="button"
+                  onClick={handleFitOnePage}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  <Minimize2 className="h-3 w-3" />
+                  Fit 1 Page
+                </button>
+              ) : null}
+            </div>
+            {pdfBlob ? (
+              <PdfCanvasPreview blob={pdfBlob} onPageCount={setPdfPageCount} />
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl bg-white/70 p-8 text-center">
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-white/70 p-10 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
                 <p className="text-sm font-medium text-slate-700">Building your ATS PDF...</p>
-                <p className="text-xs text-slate-500">
-                  Generated locally in your browser with selectable text.
-                </p>
               </div>
             )}
-            <p className="mt-2.5 text-center text-[11px] text-slate-500">
-              If your browser or webview hides embedded PDFs, click{' '}
-              <button
-                type="button"
-                onClick={() => setMode('sheet')}
-                className="font-semibold text-indigo-700 underline underline-offset-2"
-              >
-                Edit Page
-              </button>{' '}
-              or <strong>Open PDF</strong>.
-            </p>
           </div>
         ) : (
           <div className="px-3 py-4 pb-12 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
-            <div className="mx-auto mb-3 flex max-w-[760px] items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+            <div className="mx-auto mb-3 flex max-w-[722px] items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <FileEdit className="h-3.5 w-3.5 text-indigo-600" />
                 Click any text on the page to edit directly · Changes sync to both panes &amp; PDF
@@ -236,13 +281,40 @@ export function PdfPreview({
                 Enter adds bullet
               </span>
             </div>
+
+            {pdfPageCount !== null && pdfPageCount > 1 ? (
+              <div className="mx-auto mb-3 flex max-w-[722px] flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                  Exported PDF is <strong>{pdfPageCount} pages</strong>.
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMode('pdf')}
+                    className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100/50"
+                  >
+                    View Exact Pages
+                  </button>
+                  {canCompact ? (
+                    <button
+                      type="button"
+                      onClick={handleFitOnePage}
+                      className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                    >
+                      Fit 1 Page
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             <ResumeSheetPreview data={data} />
-            <div className="mx-auto mt-4 max-w-[760px]">
+            <div className="mx-auto mt-4 max-w-[722px]">
               <AddSectionCard />
             </div>
-            <p className="mx-auto mt-4 max-w-[760px] text-center text-[11px] text-slate-500">
-              Live editable document · Exported files are real, selectable-text PDFs generated by{' '}
-              <code className="font-mono text-[10px]">@react-pdf/renderer</code>.
+            <p className="mx-auto mt-4 max-w-[722px] text-center text-[11px] text-slate-500">
+              Live editable US Letter sheet · Switch to <strong>PDF</strong> tab to inspect exact final pages before downloading.
             </p>
           </div>
         )}

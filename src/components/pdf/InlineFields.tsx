@@ -53,10 +53,15 @@ export function AutoTextarea({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => syncHeight());
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(syncHeight);
+    });
     observer.observe(el);
     window.addEventListener('resize', syncHeight);
     return () => {
+      window.cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', syncHeight);
     };

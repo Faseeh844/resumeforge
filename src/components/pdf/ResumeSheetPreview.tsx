@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react';
 import { ResumeDocumentModel, type ResumeData, type SectionId } from '../../domain';
 import { useResumeStore } from '../../store/useResumeStore';
 import { AutoTextarea, InlineSpanInput } from './InlineFields';
-import { CLASSIC_SCALE, MODERN_SCALE } from './pdfStyles';
+import { CLASSIC_SCALE, MODERN_SCALE, US_LETTER_HEIGHT_PT, US_LETTER_WIDTH_PT } from './pdfStyles';
 
 interface ResumeSheetPreviewProps {
   data: ResumeData;
@@ -47,6 +47,8 @@ export function ResumeSheetPreview({ data }: ResumeSheetPreviewProps) {
 
   const scale = 1.18;
   const px = (pt: number) => Math.round(pt * scale * 10) / 10;
+  const pageWidthPx = Math.round(US_LETTER_WIDTH_PT * scale);
+  const pageHeightPx = Math.round(US_LETTER_HEIGHT_PT * scale);
 
   const triggerFocus = (key: string) => {
     setFocusTarget({ key, token: Date.now() });
@@ -266,7 +268,7 @@ export function ResumeSheetPreview({ data }: ResumeSheetPreviewProps) {
     <button
       type="button"
       onClick={onClick}
-      className="mt-2 inline-flex items-center gap-1 rounded-md border border-dashed border-transparent px-2 py-1 font-sans text-[11px] font-medium text-indigo-600 opacity-0 transition-all group-hover/section:border-indigo-200 group-hover/section:bg-indigo-50/50 group-hover/section:opacity-100 hover:!border-indigo-400 hover:!bg-indigo-50 focus:opacity-100"
+      className="mt-1 hidden items-center gap-1 rounded-md border border-dashed border-indigo-200 bg-indigo-50/50 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-600 transition-colors group-hover/section:inline-flex hover:border-indigo-400 hover:bg-indigo-50 focus:inline-flex"
     >
       <Plus className="h-3 w-3" />
       {label}
@@ -466,7 +468,7 @@ export function ResumeSheetPreview({ data }: ResumeSheetPreviewProps) {
                       onClick={() =>
                         insertBulletAfter('experience', item.id, bullets, bullets.length - 1)
                       }
-                      className="mt-1 ml-3 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-600 opacity-0 transition-opacity group-hover/item:opacity-100 hover:bg-indigo-50 focus:opacity-100"
+                      className="mt-0.5 ml-3 hidden items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-600 group-hover/item:inline-flex hover:bg-indigo-50 focus:inline-flex"
                     >
                       <Plus className="h-2.5 w-2.5" />
                       Add bullet
@@ -618,7 +620,7 @@ export function ResumeSheetPreview({ data }: ResumeSheetPreviewProps) {
                       onClick={() =>
                         insertBulletAfter('projects', item.id, bullets, bullets.length - 1)
                       }
-                      className="mt-1 ml-3 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-600 opacity-0 transition-opacity group-hover/item:opacity-100 hover:bg-indigo-50 focus:opacity-100"
+                      className="mt-0.5 ml-3 hidden items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-600 group-hover/item:inline-flex hover:bg-indigo-50 focus:inline-flex"
                     >
                       <Plus className="h-2.5 w-2.5" />
                       Add bullet
@@ -994,7 +996,7 @@ export function ResumeSheetPreview({ data }: ResumeSheetPreviewProps) {
                         updateCustomEntry(custom.id, entry.id, { bullets: next });
                         triggerFocus(`${custom.id}-${entry.id}-${bullets.length}`);
                       }}
-                      className="mt-1 ml-3 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-600 opacity-0 transition-opacity group-hover/item:opacity-100 hover:bg-indigo-50 focus:opacity-100"
+                      className="mt-0.5 ml-3 hidden items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-600 group-hover/item:inline-flex hover:bg-indigo-50 focus:inline-flex"
                     >
                       <Plus className="h-2.5 w-2.5" />
                       Add bullet
@@ -1012,9 +1014,10 @@ export function ResumeSheetPreview({ data }: ResumeSheetPreviewProps) {
 
   return (
     <article
-      className="doc-sheet mx-auto w-full max-w-[760px] rounded-md bg-white shadow-xl ring-1 shadow-slate-900/10 ring-slate-200/90"
+      className="doc-sheet relative mx-auto w-full rounded-md bg-white shadow-xl ring-1 shadow-slate-900/10 ring-slate-200/90"
       style={{
-        minHeight: '940px',
+        maxWidth: `${pageWidthPx}px`,
+        minHeight: `${pageHeightPx}px`,
         padding: `${px(s.pagePaddingV)}px ${px(s.pagePaddingH)}px`,
         fontFamily: isModern
           ? '"Helvetica Neue", Helvetica, Arial, sans-serif'
